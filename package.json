@@ -1,0 +1,17 @@
+{
+  "name": "linkpulse",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@linkpulse/api",
+    "dev:web": "npm run dev --workspace=@linkpulse/web",
+    "build": "npm run build --workspace=@linkpulse/api && npm run build --workspace=@linkpulse/web",
+    "typecheck": "npm run typecheck --workspace=@linkpulse/api && npm run typecheck --workspace=@linkpulse/web",
+    "lint": "npm run lint --workspace=@linkpulse/web",
+    "db:generate": "npm run db:generate --workspace=@linkpulse/api",
+    "db:migrate": "npm run db:migrate --workspace=@linkpulse/api"
+  }
+}
