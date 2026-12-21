@@ -11,7 +11,13 @@
     "build": "npm run build --workspace=@linkpulse/api && npm run build --workspace=@linkpulse/web",
     "typecheck": "npm run typecheck --workspace=@linkpulse/api && npm run typecheck --workspace=@linkpulse/web",
     "lint": "npm run lint --workspace=@linkpulse/web",
+    "test": "vitest run",
+    "bench:redirect": "node tests/bench/redirect-bench.mjs",
     "db:generate": "npm run db:generate --workspace=@linkpulse/api",
     "db:migrate": "npm run db:migrate --workspace=@linkpulse/api"
+  },
+  "devDependencies": {
+    "@types/autocannon": "^7.12.7",
+    "autocannon": "^8.0.0"
   }
 }

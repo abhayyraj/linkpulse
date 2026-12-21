@@ -260,16 +260,17 @@ linkpulse/
 ### Milestone 2: Auth, Link CRUD & Collision-Safe Redirects (Without Redis Yet)
 **Goal:** Full end-to-end link creation, ownership protection, password gates, expirations, and DB-backed `302` redirects.
 
-- [ ] **Step 2.1 — Auth & Ownership Guards:**
-  - Implement `/api/auth/register`, `/api/auth/login`, `/api/auth/me` with `argon2` password hashing and HTTP-only JWT cookie (or Bearer token) middleware `requireAuth`.
-- [ ] **Step 2.2 — Short-Code Generator & Collision Retry:**
-  - Implement `slug.ts` with `NanoID` (7 chars, URL-safe alphabet) + reserved slug blocklist (`api`, `auth`, `dashboard`, `gate`, `health`).
+- [x] **Step 2.1 — Auth & Ownership Guards:**
+  - Implement `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me` with Argon2id (`@node-rs/argon2`) password hashing and HTTP-only JWT cookie + Bearer token middleware `requireAuth`.
+- [x] **Step 2.2 — Short-Code Generator & Collision Retry:**
+  - Implement `slug.ts` with Base62 `NanoID` (7 chars) + reserved slug blocklist (`api`, `auth`, `dashboard`, `gate`, `health`, `login`, `register`).
   - Wrap link insertion in a collision retry loop catching PostgreSQL error `23505` (and returning `409 Conflict` if a user-requested custom slug is taken).
-- [ ] **Step 2.3 — Link CRUD & Baseline `GET /:slug` Redirect:**
-  - Implement `GET/POST/PATCH/DELETE /api/links` enforcing `user_id = req.user.id`.
-  - Implement `GET /:slug` querying PostgreSQL directly, validating `isActive` + `expiresAt` (`410`), handling password-gated links, and returning `302` with `Cache-Control: no-store`.
+- [x] **Step 2.3 — Link CRUD & Baseline `GET /:slug` Redirect:**
+  - Implement `GET/POST/PATCH/DELETE /api/links` enforcing `user_id = req.user.id` ownership checks (`403` / `404`).
+  - Implement `GET /:slug` (plus `POST /:slug/unlock`) querying PostgreSQL directly, validating `isActive` + `expiresAt` (`410`), handling password-gated links, and returning `302` with `Cache-Control: no-store` and `Server-Timing`.
 - [ ] **Step 2.4 — Baseline Benchmark (Pre-Redis):**
-  - Run `autocannon` against `GET /:slug` (DB-only mode) and save your baseline `p50`, `p95`, `p99`, and `req/sec` numbers!
+  - [x] Add `tests/bench/redirect-bench.mjs` (`npm run bench:redirect`) using `autocannon`.
+  - [ ] Run `autocannon` against `GET /:slug` (DB-only mode with live Postgres) and save baseline `p50`, `p95`, `p99`, and `req/sec` numbers into `tests/bench/baseline-db.json`.
 
 ### Milestone 3: Redis Cache-Aside, Invalidation & Sliding-Window Rate Limiting
 **Goal:** Single-digit millisecond cached redirects, consistent cache invalidation, and spam protection.

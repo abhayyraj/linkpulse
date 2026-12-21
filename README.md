@@ -26,3 +26,8 @@ See [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) for the ordered backend l
    npm run dev:web
    ```
 5. Verify API health (`GET http://localhost:4000/health`) returns `200 OK` with PostgreSQL and Redis connected.
+6. Run Milestone 2 API tests and baseline redirect benchmark:
+   ```bash
+   npm test
+   npm run bench:redirect -- --url=http://localhost:4000/your-slug --label=baseline-db
+   ```

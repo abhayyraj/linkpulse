@@ -32,9 +32,15 @@ const EnvSchema = z.object({
       "REDIS_URL must be a valid Redis connection URL"
     ),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  WEB_BASE_URL: z
+    .string()
+    .url("WEB_BASE_URL must be a valid URL")
+    .default("http://localhost:3000"),
   JWT_SECRET: z
     .string()
     .min(16, "JWT_SECRET must be at least 16 characters long"),
+  JWT_EXPIRES_IN: z.string().default("7d"),
+  AUTH_COOKIE_NAME: z.string().min(1).default("linkpulse_token"),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
