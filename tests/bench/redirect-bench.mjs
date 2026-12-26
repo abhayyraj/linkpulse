@@ -8,6 +8,15 @@ function getArg(name, fallback) {
   return match ? match.slice(prefix.length) : fallback;
 }
 
+async function readJsonIfExists(filePath) {
+  try {
+    const raw = await fs.readFile(filePath, "utf-8");
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const url = getArg("url", process.env.BENCH_URL ?? "http://localhost:4000/docs");
   const label = getArg("label", "baseline-db");
@@ -16,6 +25,12 @@ async function main() {
   const outPath = getArg(
     "out",
     path.resolve(process.cwd(), "tests", "bench", `${label}.json`)
+  );
+  const comparePath = getArg(
+    "compare",
+    label === "redis-cache"
+      ? path.resolve(process.cwd(), "tests", "bench", "baseline-db.json")
+      : ""
   );
 
   console.log(
@@ -64,6 +79,37 @@ async function main() {
     "3xx redirects": summary.status3xx,
     errors: summary.errors,
   });
+
+  if (comparePath) {
+    const baseline = await readJsonIfExists(comparePath);
+    if (baseline?.latencyMs && baseline.requestsPerSecAvg) {
+      const pct = (before, after) =>
+        before > 0 ? `${(((after - before) / before) * 100).toFixed(1)}%` : "n/a";
+      console.log(`\nComparison vs ${baseline.label}:`);
+      console.table({
+        "Req/s (avg)": {
+          before: baseline.requestsPerSecAvg,
+          after: summary.requestsPerSecAvg,
+          delta: pct(baseline.requestsPerSecAvg, summary.requestsPerSecAvg),
+        },
+        "p50 (ms)": {
+          before: baseline.latencyMs.p50,
+          after: summary.latencyMs.p50,
+          delta: pct(baseline.latencyMs.p50, summary.latencyMs.p50),
+        },
+        "p95 (ms)": {
+          before: baseline.latencyMs.p95,
+          after: summary.latencyMs.p95,
+          delta: pct(baseline.latencyMs.p95, summary.latencyMs.p95),
+        },
+        "p99 (ms)": {
+          before: baseline.latencyMs.p99,
+          after: summary.latencyMs.p99,
+          delta: pct(baseline.latencyMs.p99, summary.latencyMs.p99),
+        },
+      });
+    }
+  }
 
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   await fs.writeFile(outPath, `${JSON.stringify(summary, null, 2)}\n`, "utf-8");

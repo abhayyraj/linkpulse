@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../apps/api/src/app.js";
+import { noopSlugCache } from "../../apps/api/src/lib/cache.js";
+import { noopSlidingWindowLimiter } from "../../apps/api/src/middleware/rateLimit.js";
 import type {
   CreateLinkParams,
   LinkPulseStore,
@@ -141,7 +143,11 @@ function createMemoryStore(options: { failFirstLinkInserts?: number } = {}): Lin
 
 describe("Milestone 2 API: Auth, Link CRUD, Collisions & 302 Redirects", () => {
   it("registers, logs in, reads /api/auth/me with cookie or bearer, and handles duplicates", async () => {
-    const app = createApp({ store: createMemoryStore() });
+    const app = createApp({
+      store: createMemoryStore(),
+      cache: noopSlugCache,
+      rateLimiter: noopSlidingWindowLimiter,
+    });
 
     const reg = await request(app)
       .post("/api/auth/register")
@@ -180,7 +186,11 @@ describe("Milestone 2 API: Auth, Link CRUD, Collisions & 302 Redirects", () => {
 
   it("validates URLs & reserved slugs, retries 23505 slug collisions, and enforces ownership", async () => {
     const store = createMemoryStore({ failFirstLinkInserts: 2 });
-    const app = createApp({ store });
+    const app = createApp({
+      store,
+      cache: noopSlugCache,
+      rateLimiter: noopSlidingWindowLimiter,
+    });
 
     const userA = await request(app)
       .post("/api/auth/register")
@@ -245,7 +255,11 @@ describe("Milestone 2 API: Auth, Link CRUD, Collisions & 302 Redirects", () => {
 
   it("serves 302 redirects with Cache-Control: no-store, 404/410 states, and password gates", async () => {
     const store = createMemoryStore();
-    const app = createApp({ store });
+    const app = createApp({
+      store,
+      cache: noopSlugCache,
+      rateLimiter: noopSlidingWindowLimiter,
+    });
 
     const reg = await request(app)
       .post("/api/auth/register")

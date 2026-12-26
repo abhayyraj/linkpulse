@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { noopSlugCache, type SlugCache } from "../lib/cache.js";
 import { hashPassword } from "../lib/crypto.js";
 import {
   generateShortSlug,
@@ -8,10 +9,17 @@ import {
 } from "../lib/slug.js";
 import { requireAuth } from "../middleware/auth.js";
 import { HttpError } from "../middleware/error.js";
+import {
+  createRateLimitMiddleware,
+  noopSlidingWindowLimiter,
+  type SlidingWindowLimiter,
+} from "../middleware/rateLimit.js";
 import { validateBody, validateParams } from "../middleware/validate.js";
 import type { LinkPulseStore, UpdateLinkParams } from "../services/store.js";
 
 const MAX_SLUG_ATTEMPTS = 5;
+const CREATE_LINK_LIMIT = 20;
+const CREATE_LINK_WINDOW_MS = 60_000;
 
 const SafeHttpUrlSchema = z
   .string()
@@ -77,9 +85,20 @@ const LinkIdParamsSchema = z.object({
   id: z.string().uuid("Invalid link id"),
 });
 
-export function createLinksRouter(store: LinkPulseStore): Router {
+export function createLinksRouter(
+  store: LinkPulseStore,
+  cache: SlugCache = noopSlugCache,
+  rateLimiter: SlidingWindowLimiter = noopSlidingWindowLimiter
+): Router {
   const router = Router();
   router.use(requireAuth);
+
+  const createRateLimit = createRateLimitMiddleware({
+    limiter: rateLimiter,
+    limit: CREATE_LINK_LIMIT,
+    windowMs: CREATE_LINK_WINDOW_MS,
+    keyGenerator: (req) => `rl:create:${req.user?.id ?? req.ip ?? "anon"}`,
+  });
 
   router.get("/", async (req, res) => {
     const userId = req.user!.id;
@@ -87,7 +106,7 @@ export function createLinksRouter(store: LinkPulseStore): Router {
     res.status(200).json({ links: userLinks });
   });
 
-  router.post("/", validateBody(CreateLinkSchema), async (req, res) => {
+  router.post("/", createRateLimit, validateBody(CreateLinkSchema), async (req, res) => {
     const userId = req.user!.id;
     const body = req.body as z.infer<typeof CreateLinkSchema>;
 
@@ -105,6 +124,7 @@ export function createLinksRouter(store: LinkPulseStore): Router {
           passwordHash,
           expiresAt,
         });
+        await cache.invalidateSlug(created.slug);
         res.status(201).json({ link: created });
         return;
       } catch (err) {
@@ -128,6 +148,7 @@ export function createLinksRouter(store: LinkPulseStore): Router {
           passwordHash,
           expiresAt,
         });
+        await cache.invalidateSlug(created.slug);
         res.status(201).json({ link: created });
         return;
       } catch (err) {
@@ -177,6 +198,12 @@ export function createLinksRouter(store: LinkPulseStore): Router {
       if (!updated) {
         throw new HttpError(404, "Link not found");
       }
+
+      await cache.invalidateSlug(existing.slug);
+      if (updated.slug !== existing.slug) {
+        await cache.invalidateSlug(updated.slug);
+      }
+
       res.status(200).json({ link: updated });
     }
   );
@@ -197,6 +224,7 @@ export function createLinksRouter(store: LinkPulseStore): Router {
       }
 
       await store.deleteLink(id);
+      await cache.invalidateSlug(existing.slug);
       res.status(204).end();
     }
   );

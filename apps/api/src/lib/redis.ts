@@ -7,7 +7,10 @@ export const redis = new Redis(env.REDIS_URL, {
   connectTimeout: 2000,
   maxRetriesPerRequest: 1,
   enableOfflineQueue: false,
-  retryStrategy: () => null,
+  retryStrategy: (times) => {
+    if (env.NODE_ENV === "test") return null;
+    return Math.min(times * 250, 3000);
+  },
 });
 
 redis.on("error", (err) => {
@@ -15,6 +18,19 @@ redis.on("error", (err) => {
     console.warn("[redis] connection warning:", err.message);
   }
 });
+
+export async function ensureRedisConnected(client: Redis = redis): Promise<boolean> {
+  if (client.status === "ready") return true;
+  if (client.status === "connecting" || client.status === "connect") {
+    return false;
+  }
+  try {
+    await client.connect();
+    return (client.status as string) === "ready";
+  } catch {
+    return false;
+  }
+}
 
 export async function checkRedisHealth(): Promise<DependencyCheck> {
   const start = performance.now();

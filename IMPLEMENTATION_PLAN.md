@@ -275,17 +275,18 @@ linkpulse/
 ### Milestone 3: Redis Cache-Aside, Invalidation & Sliding-Window Rate Limiting
 **Goal:** Single-digit millisecond cached redirects, consistent cache invalidation, and spam protection.
 
-- [ ] **Step 3.1 — Cache-Aside Redirect Layer:**
-  - Add `ioredis` client (`apps/api/src/lib/redis.ts`).
-  - Update `GET /:slug`: check `GET link:slug:{slug}` first (`X-Cache: HIT`), fall back to PostgreSQL on miss (`X-Cache: MISS`) and populate Redis with TTL (plus short 60s negative cache for 404s).
-  - Add `Server-Timing` header showing lookup duration in ms.
-- [ ] **Step 3.2 — Cache Invalidation Hooks:**
-  - Ensure `PATCH /api/links/:id` and `DELETE /api/links/:id` delete `link:slug:{slug}` from Redis immediately (and handle slug changes if allowed).
-- [ ] **Step 3.3 — Sliding-Window Rate Limiter:**
-  - Implement `rateLimit.ts` using a Redis `ZSET` pipeline/Lua script (`ZREMRANGEBYSCORE` → `ZCARD` → `ZADD` → `PEXPIRE`) so boundary bursts cannot bypass the limit.
-  - Attach to `POST /api/links` (e.g., 20 links/min) and `POST /:slug/unlock` (e.g., 10 attempts/5 min), returning `429` + `Retry-After`.
+- [x] **Step 3.1 — Cache-Aside Redirect Layer:**
+  - Add `ioredis` client (`apps/api/src/lib/redis.ts`) and `SlugCache` (`apps/api/src/lib/cache.ts`).
+  - Update `GET /:slug`: check `GET link:slug:{slug}` first (`X-Cache: HIT`), fall back to PostgreSQL on miss (`X-Cache: MISS`) and populate Redis with TTL (plus 60s negative cache `"__NULL__"` for 404s, failing open with `X-Cache: BYPASS` if Redis is down).
+  - Add `Server-Timing` header showing cache/DB lookup duration in ms.
+- [x] **Step 3.2 — Cache Invalidation Hooks:**
+  - Ensure `POST /api/links` (clears negative cache), `PATCH /api/links/:id`, and `DELETE /api/links/:id` delete `link:slug:{slug}` from Redis immediately.
+- [x] **Step 3.3 — Sliding-Window Rate Limiter:**
+  - Implement `rateLimit.ts` using an atomic Redis Lua `ZSET` script (`ZREMRANGEBYSCORE` → `ZCARD` → `ZADD` → `PEXPIRE`) so boundary bursts cannot bypass the limit.
+  - Attach to `POST /api/links` (20 links/min) and `POST /:slug/unlock` (10 attempts/5 min), returning `429` + `Retry-After` and `X-RateLimit-*` headers.
 - [ ] **Step 3.4 — Post-Redis Benchmark:**
-  - Re-run `autocannon` on `GET /:slug` against the warm Redis cache and compare `p50`, `p95`, `p99`, and `req/sec` vs Milestone 2.
+  - [x] Upgrade `tests/bench/redirect-bench.mjs` to auto-compare `--label=redis-cache` against `tests/bench/baseline-db.json`.
+  - [ ] Re-run `autocannon` on `GET /:slug` against the warm Redis cache with Docker Postgres + Redis running and compare `p50`, `p95`, `p99`, and `req/sec` vs Milestone 2.
 
 ### Milestone 4: Decoupled Click Ingestion & SQL Analytics API
 **Goal:** Zero-drag click tracking and fast aggregated analytics queries.
